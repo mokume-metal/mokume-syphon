@@ -39,7 +39,7 @@ import mokume
 
 @main
 final class MySketch: Sketch {
-    var settings: SketchSettings { SketchSettings(width: 1920, height: 1080, title: "Preview") }
+    static var settings: SketchSettings { SketchSettings(width: 1920, height: 1080, title: "Preview") }
 
     var plugins: [any Plugin] { [SyphonPlugin(sending: "MySketch")] }
 

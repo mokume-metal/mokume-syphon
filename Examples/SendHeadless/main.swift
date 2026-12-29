@@ -25,7 +25,7 @@ import mokume
 // フレームの間隔を `sleep` で待つと、ちょうどそれが起きる。
 
 final class HeadlessSketch: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, frameRate: 60, title: "Send Headless Example")
     }
 
@@ -43,7 +43,7 @@ let seconds = Double(CommandLine.arguments.dropFirst().first ?? "") ?? 60
 
 do {
     let sketch = HeadlessSketch()
-    let interval = 1.0 / Double(sketch.settings.frameRate)
+    let interval = 1.0 / Double(HeadlessSketch.settings.frameRate)
     let deadline = Date(timeIntervalSinceNow: seconds)
     print("Syphon へ \(seconds) 秒ぶん送る (窓は開かない)")
     // `with` を抜けるときに差込口が畳まれる。畳まないままプロセスが消えても実害は無いが、

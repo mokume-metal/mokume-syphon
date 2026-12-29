@@ -33,7 +33,7 @@ struct SyphonReceiveTests {
     /// straight で送り、受け取りが Syphon の規約どおり乗算済みとして割り戻すため
     /// で、そこだけは往復しても元に戻らない (``SyphonReceiver/picture(from:)``)。
     final class FlatSketch: Sketch {
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             SketchSettings(width: 64, height: 48, title: "syphon receive")
         }
         var plugins: [any Plugin] { Self.declared }
