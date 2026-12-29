@@ -32,8 +32,8 @@ let syphon: Target =
     : .binaryTarget(
         name: "Syphon",
         url:
-            "https://github.com/mokume-metal/mokume-syphon/releases/download/v0.5.0/Syphon.xcframework.zip",
-        checksum: "eb5c1dead4ab48a44fbedb3894d370fd3c8c7cfcdd3ae30e36fd28963f39eee4")
+            "https://github.com/mokume-metal/mokume-syphon/releases/download/v0.6.0/Syphon.xcframework.zip",
+        checksum: "9ad97d00e9d05fa99764653bbd9645be03ac2efb1bec643c2aa9166e1b395c65")
 
 let package = Package(
     name: "mokume-syphon",
