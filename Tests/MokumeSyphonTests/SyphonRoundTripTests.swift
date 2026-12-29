@@ -28,7 +28,7 @@ struct SyphonRoundTripTests {
 
     /// 一面を 1 色で塗るだけのスケッチ。**受けた絵と突き合わせる相手**になる。
     final class FlatSketch: Sketch {
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             SketchSettings(width: 64, height: 48, title: "syphon round trip")
         }
         var plugins: [any Plugin] { Self.declared }

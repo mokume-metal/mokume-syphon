@@ -14,7 +14,7 @@ import mokume
 /// **`mokume Send Example`** が現れる。
 @main
 final class SendExample: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "Send Example")
     }
 

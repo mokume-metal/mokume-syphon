@@ -30,7 +30,7 @@ struct SyphonOpenGLOrientationTests {
 
     /// 上端に帯を引くだけのスケッチ。上下を取り違えると帯が下へ行く。
     final class TopBandSketch: Sketch {
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             SketchSettings(width: 64, height: 48, title: "syphon orientation")
         }
         var plugins: [any Plugin] { Self.declared }

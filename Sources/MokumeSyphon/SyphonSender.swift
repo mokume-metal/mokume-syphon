@@ -16,6 +16,8 @@ final class SyphonSender: Outlet {
     private var server: SyphonMetalServer?
     /// Syphon へ渡すためだけのコマンドの発行口。**1 本を使い回す。**
     private var queue: (any MTLCommandQueue)?
+    /// Syphon へ渡したが、完了の知らせがまだ済んでいないフレーム。``close()`` が待つ。
+    private let publishing = DispatchGroup()
 
     /// サーバーと発行口を作った回数。**フレーム数によらず 1 のままであること**が
     /// 「毎フレーム新しい置き場を確保しない」(mokume の [ADR-0023] 決定 5) の中身で、
@@ -81,13 +83,26 @@ final class SyphonSender: Outlet {
                 // (MadMapper などの相手の大半がそう)。だから反転して渡す (#68)。
                 // 反転すると上流の速い blit 経路は使われず、描画経路で写す
                 flipped: true)
+            // Syphon は上の呼び出しの中で完了の知らせを足し、そこから受け手へ公示する。
+            // 知らせは足した順に呼ばれるので、後に足したこれが済めば公示も済んでいる
+            let publishing = publishing
+            publishing.enter()
+            commands.addCompletedHandler { @Sendable _ in publishing.leave() }
             commands.commit()
             failure = nil
         }
     }
 
     /// 終わるときに畳む。**投げない。**
+    ///
+    /// **渡したフレームの公示が済むのを待ってから止める。** 公示は Metal の完了の知らせの
+    /// スレッドで走り、Syphon の `stop` はそれを待たずに公示用のキューを手放す。重なると
+    /// 使用中のキューの解放としてプロセスごと落ちる (#52)。
+    ///
+    /// 期限を付けるのは、GPU が答えないときに終了まで道連れにしないためである。
+    /// そのときは知らせも走っていないので、止めても重ならない。
     func close() {
+        _ = publishing.wait(timeout: .now() + 5)
         server?.stop()
         server = nil
         queue = nil

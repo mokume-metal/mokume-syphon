@@ -15,7 +15,7 @@ import mokume
 /// 現れてよい — 現れるまでは待っている旨を描く。
 @main
 final class ReceiveExample: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "Receive Example")
     }
 
