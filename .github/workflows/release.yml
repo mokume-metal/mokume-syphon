@@ -52,7 +52,14 @@ jobs:
         run: |
           set -euo pipefail
           cd Frameworks
-          zip -qr Syphon.xcframework.zip Syphon.xcframework
+          # -y が無いと zip は symlink を辿って実体の写しを詰め、利用者の codesign が
+          # 「bundle format is ambiguous」で拒む (#59)
+          zip -qry Syphon.xcframework.zip Syphon.xcframework
+          # 出した版は直せないので、公開する前に、展開した形が焼いたものと同じかを見る。
+          # diff は既定で symlink を辿り、写しに化けていても緑になるので辿らせない
+          unpacked="$(mktemp -d)"
+          unzip -q Syphon.xcframework.zip -d "$unpacked"
+          diff -r --no-dereference Syphon.xcframework "$unpacked/Syphon.xcframework"
           echo "checksum=$(swift package compute-checksum Syphon.xcframework.zip)" >> "$GITHUB_OUTPUT"
 
       # 焼いた資産を指すように書き換える。**この tag を引いた人が使うのはこの値。**
