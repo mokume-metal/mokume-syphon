@@ -18,6 +18,8 @@ final class SyphonSender: Outlet {
     private var queue: (any MTLCommandQueue)?
     /// Syphon へ渡したが、完了の知らせがまだ済んでいないフレーム。``close()`` が待つ。
     private let publishing = DispatchGroup()
+    /// 写しと公示の完了を待つ上限 (秒)。GPU が答えないときに、スケッチや終了を道連れにしない。
+    private static let publishTimeout = 5.0
 
     /// サーバーと発行口を作った回数。**フレーム数によらず 1 のままであること**が
     /// 「毎フレーム新しい置き場を確保しない」(mokume の [ADR-0023] 決定 5) の中身で、
@@ -57,7 +59,7 @@ final class SyphonSender: Outlet {
     /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
     func open() throws {}
 
-    /// フレーム 1 枚を渡す。**投げない** ([ADR-0024] 決定 7)。
+    /// フレーム 1 枚を渡す。**投げず** ([ADR-0024] 決定 7)、**写し終わるまで戻らない** (#88)。
     ///
     /// 転んだ理由は ``failure`` へ置く。3 フレーム続けて置かれると本体がこの出口を
     /// 外し、外したことを診断に出す。直れば `nil` に戻すので数え直しも起きない。
@@ -73,8 +75,6 @@ final class SyphonSender: Outlet {
                 failure = "コマンドバッファを作れなかった"
                 return
             }
-            // 待ちは要らない。本体は絵を取り出す時点で GPU の完了を待っているので、
-            // ここへ来た絵は既に確定している
             server.publishFrameTexture(
                 texture, on: commands,
                 imageRegion: NSRect(x: 0, y: 0, width: texture.width, height: texture.height),
@@ -89,6 +89,13 @@ final class SyphonSender: Outlet {
             publishing.enter()
             commands.addCompletedHandler { @Sendable _ in publishing.leave() }
             commands.commit()
+            // 写し終わるまで戻らない。戻ると本体は同じ texture へ後のフレームを描く
+            // (`OutputFrame` の約束)。本体の投入は MTL4CommandQueue で、Metal は
+            // この queue の読み取りとの順序を付けないので、CPU で待つ (#88)
+            guard publishing.wait(timeout: .now() + Self.publishTimeout) == .success else {
+                failure = "Syphon へ写す GPU の仕事が \(Self.publishTimeout) 秒たっても終わらない"
+                return
+            }
             failure = nil
         }
     }
@@ -99,10 +106,10 @@ final class SyphonSender: Outlet {
     /// スレッドで走り、Syphon の `stop` はそれを待たずに公示用のキューを手放す。重なると
     /// 使用中のキューの解放としてプロセスごと落ちる (#52)。
     ///
-    /// 期限を付けるのは、GPU が答えないときに終了まで道連れにしないためである。
-    /// そのときは知らせも走っていないので、止めても重ならない。
+    /// ``receive(_:)`` が完了を待って戻るので、ここで残っているのは期限を越えたフレームだけである。
+    /// ここの待ちにも期限を付ける。越えたときは知らせも走っていないので、止めても重ならない。
     func close() {
-        _ = publishing.wait(timeout: .now() + 5)
+        _ = publishing.wait(timeout: .now() + Self.publishTimeout)
         server?.stop()
         server = nil
         queue = nil
