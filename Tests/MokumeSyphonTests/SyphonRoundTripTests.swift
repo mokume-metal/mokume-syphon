@@ -92,6 +92,80 @@ struct SyphonRoundTripTests {
         }
     }
 
+    // MARK: - 1 枚に 2 つのフレームが混じらない
+
+    /// 全面をフレームごとに白と黒で塗り替えるスケッチ。別のフレームの画素が混じれば必ず見分けが付く。
+    final class FlickerSketch: Sketch {
+        static var settings: SketchSettings {
+            SketchSettings(width: 1920, height: 1080, title: "syphon flicker")
+        }
+        var plugins: [any Plugin] { Self.declared }
+        nonisolated(unsafe) static var declared: [any Plugin] = []
+
+        func draw() {
+            let level: Float = Self.isWhite(frameCount) ? 1 : 0
+            background(.display(red: level, green: level, blue: level))
+        }
+
+        static func isWhite(_ frame: Int) -> Bool { frame % 2 == 0 }
+    }
+
+    /// 出口へ配られたフレームの番号を控える。Syphon は番号を運ばないので、期待する色はここから知る。
+    final class FrameLog: Outlet, Plugin {
+        private(set) var frames: [Int] = []
+        func receive(_ frame: OutputFrame) { frames.append(frame.frame) }
+        func register(into registry: PluginRegistry) { registry.add(outlet: self) }
+        func clear() { frames = [] }
+    }
+
+    @Test("動く絵を送っても、届いた 1 枚に別のフレームの画素が混じらない (#88)")
+    func moving_picture_is_not_mixed_with_next_frame() throws {
+        let plugin = SyphonPlugin(sending: "mokume test \(UUID().uuidString)")
+        let log = FrameLog()
+        FlickerSketch.declared = [plugin, log]
+        defer { FlickerSketch.declared = [] }
+
+        var checked = 0
+        var mixed: [Int] = []
+        try HeadlessRun.with(FlickerSketch()) { runtime in
+            let description = try #require(
+                advanceUntilPublished(runtime) { plugin.sender?.serverDescription },
+                "60 フレーム進めてもサーバーが立たない")
+            let device = try #require(MTLCreateSystemDefaultDevice())
+            // 知らせは写しが終わった後に来る。`hasNewFrame` は IOSurface の世代を見ていて
+            // 写しの終わりを意味しないので、読み始める合図には使わない
+            let arrived = DispatchSemaphore(value: 0)
+            let client = SyphonMetalClient(
+                serverDescription: description, device: device, options: nil,
+                newFrameHandler: { @Sendable _ in arrived.signal() })
+            defer { client.stop() }
+            Self.settle(arrived)
+
+            // 1 度に配られるのは 0〜2 枚で、2 枚のときは知らせがどちらのものか決められない。
+            // ちょうど 1 枚だった回だけを 120 回ぶん見る
+            for _ in 0..<600 where checked < 120 {
+                log.clear()
+                try runtime.advance()
+                guard log.frames.count == 1, let frame = log.frames.first else {
+                    Self.settle(arrived)
+                    continue
+                }
+                guard Self.wait(for: arrived) else { break }
+                let expected: UInt8 = FlickerSketch.isWhite(frame) ? 255 : 0
+                let stray = try autoreleasepool {
+                    let texture = try #require(client.newFrameImage(), "知らせが来たのに絵が無い")
+                    return Self.strayPixels(in: texture, expecting: expected)
+                }
+                if stray > 0 { mixed.append(frame) }
+                checked += 1
+            }
+        }
+        #expect(checked == 120, "120 枚のうち \(checked) 枚しか確かめられていない")
+        #expect(
+            mixed.isEmpty,
+            "\(checked) 枚のうち \(mixed.count) 枚に別のフレームの画素が混じった: \(mixed)")
+    }
+
     // MARK: - 長く回しても増えない
 
     @Test("長く回しても、サーバーと発行口を作り直さない")
@@ -111,6 +185,38 @@ struct SyphonRoundTripTests {
     }
 
     // MARK: - 助け
+
+    /// 新しいフレームの知らせを待つ。5 秒来なければ `false`。
+    private static func wait(for arrived: DispatchSemaphore) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while Date() < deadline {
+            if arrived.wait(timeout: .now()) == .success { return true }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.001))
+        }
+        return false
+    }
+
+    /// 送り終えたフレームの知らせが出そろうのを待ち、数え残しを捨てる。
+    private static func settle(_ arrived: DispatchSemaphore) {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        while arrived.wait(timeout: .now()) == .success {}
+    }
+
+    /// 間引いて拾った画素のうち、期待する明るさでないものの数。
+    private static func strayPixels(in texture: any MTLTexture, expecting level: UInt8) -> Int {
+        let rowBytes = texture.width * 4
+        var row = [UInt8](repeating: 0, count: rowBytes)
+        var stray = 0
+        for y in stride(from: 0, to: texture.height, by: 8) {
+            row.withUnsafeMutableBytes { destination in
+                texture.getBytes(
+                    destination.baseAddress!, bytesPerRow: rowBytes,
+                    from: MTLRegionMake2D(0, y, texture.width, 1), mipmapLevel: 0)
+            }
+            for x in stride(from: 0, to: rowBytes, by: 32) where row[x] != level { stray += 1 }
+        }
+        return stray
+    }
 
     /// 受けたテクスチャを、突き合わせられる形 (左上原点・RGBA の並び) にする。
     ///
