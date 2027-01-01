@@ -19,8 +19,8 @@ SPDX-License-Identifier: MIT
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/mokume-metal/mokume.git", .upToNextMinor(from: "0.59.0")),
-    .package(url: "https://github.com/mokume-metal/mokume-syphon.git", .upToNextMinor(from: "0.7.0")),
+    .package(url: "https://github.com/mokume-metal/mokume.git", .upToNextMinor(from: "0.60.0")),
+    .package(url: "https://github.com/mokume-metal/mokume-syphon.git", .upToNextMinor(from: "0.8.0")),
 ],
 targets: [
     .executableTarget(
