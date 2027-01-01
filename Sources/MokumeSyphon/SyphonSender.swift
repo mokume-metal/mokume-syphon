@@ -118,6 +118,14 @@ final class SyphonSender: Outlet {
     // MARK: - 立てる
 
     /// サーバーを立てる (立っていればそれを返す)。
+    ///
+    /// **`MTLCommandQueue` は、mokume の `CommandQueueGate` を通さずに作る** (#49)。mokume は GPU の
+    /// 待ちが期限を越えたプロセスで新しいキューを作るのをやめるが、その型は `internal` で、ここからは
+    /// 使えない。通さなくてよいのは、作るのが送り始めてから ``close()`` までに 1 本だけで、止まった
+    /// キューが溜まらないためである。送っている途中で GPU が答えなくなっても、作り直さず同じ 1 本を使う。
+    ///
+    /// GPU が答えなくなった後に初めて送り始めると、1 本は作られうる。**キューを作り直す形に変えるなら、
+    /// この前提は崩れる。**
     private func server(for device: any MTLDevice) -> SyphonMetalServer? {
         if let server { return server }
         guard let queue = device.makeCommandQueue() else {
